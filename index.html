@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<title>Lantern Library</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap">
+<style>
+/* Layout: a quiet library shelf of generated covers; the reader is a single sticky bar over a long measure of text. */
+:root{
+  --bg:#b4cac5; --surface:#e8edec; --fg:#14201E; --muted:#556769; --line:#D2DBD9;
+  --accent:#10bac4; --accent-fg:#000000; --accent-soft:#D9ECE9;
+  --ui:"Familjen Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Newsreader",Georgia,"Times New Roman",serif;
+  --page-bg:var(--bg); --page-fg:var(--fg); --bar-bg:var(--bg);
+  --r-bg:var(--bg); --r-fg:var(--fg); --r-muted:var(--muted); --r-line:var(--line);
+  --fs:19px; --measure:62ch; --rf:var(--serif);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0D1413; --surface:#151E1D; --fg:#E5EEEC; --muted:#92A5A3; --line:#263534;
+    --accent:#4DC3B6; --accent-fg:#04201D; --accent-soft:#16312F;
+  }
+  :root:not([data-theme="light"]){color-scheme:dark}
+}
+:root[data-theme="dark"]{
+  --bg:#0D1413; --surface:#151E1D; --fg:#E5EEEC; --muted:#92A5A3; --line:#263534;
+  --accent:#4DC3B6; --accent-fg:#04201D; --accent-soft:#16312F; color-scheme:dark;
+}
+html{color-scheme:light}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--page-bg); color:var(--page-fg); font:16px/1.5 var(--ui);
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-text-size-adjust:100%;
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--page-bg)}
+body.reading{--page-bg:var(--r-bg);--page-fg:var(--r-fg);--bar-bg:var(--r-bg)}
+body[data-rt="paper"]{--r-bg:#49aae5;--r-fg:#1D2422;--r-muted:#66706D;--r-line:#DEE2DF}
+body[data-rt="sepia"]{--r-bg:#F0E5CE;--r-fg:#3A2F1F;--r-muted:#7A6A52;--r-line:#DACBAB}
+body[data-rt="night"]{--r-bg:#111716;--r-fg:#CDD7D4;--r-muted:#86948F;--r-line:#25302D}
+a{color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1080px;margin:0 auto}
+
+/* top bar */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar-bg);border-bottom:1px solid var(--line)}
+body.reading .bar{border-color:var(--r-line)}
+.bar-in{display:flex;align-items:center;gap:12px;min-height:56px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;text-decoration:none;font-size:18px}
+.brand svg{width:22px;height:22px;flex:none}
+.spacer{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);cursor:pointer;text-decoration:none;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:34px;padding:0 12px;font-size:14px}
+body.reading .btn{background:transparent;border-color:var(--r-line)}
+body.reading .btn:hover{border-color:var(--accent)}
+.title-mini{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.title-mini small{font-weight:400;color:var(--r-muted);margin-left:8px}
+.prog{height:3px;background:transparent}
+.prog i{display:block;height:100%;width:0;background:var(--accent)}
+
+/* account */
+.acct{display:flex;align-items:center;gap:8px;min-width:0}
+.acct img{width:28px;height:28px;border-radius:50%;flex:none;background:var(--line)}
+.acct-name{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
+#barLib{flex-wrap:wrap;row-gap:6px;padding-block:6px}
+.authmsg{margin:4px 0 0;font-size:14px;color:var(--accent);font-weight:500}
+@media (max-width:520px){.acct-name{display:none}}
+
+/* auth dialog */
+dialog{width:min(420px,calc(100% - 32px));padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg)}
+dialog::backdrop{background:rgba(8,14,13,.55)}
+dialog h3{margin:0 0 4px;font-family:var(--serif);font-weight:500;font-size:26px}
+.dlg-x{position:absolute;top:10px;right:10px;margin:0}
+.oauth{display:grid;gap:10px;margin:18px 0 6px}
+.oauth-btn{min-height:46px;justify-content:flex-start;padding:0 16px;gap:12px;width:100%}
+.oauth-btn i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 var(--ui);font-style:normal;color:var(--accent-fg);background:var(--accent)}
+.or{display:flex;align-items:center;gap:12px;margin:14px 0;color:var(--muted);font-size:13px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+#authForm{display:grid;gap:12px}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font-size:14px}
+
+/* library */
+.intro{padding:40px 0 8px;display:grid;gap:8px;max-width:640px}
+.intro h1{margin:0;font-family:var(--serif);font-weight:500;font-size:clamp(32px,6vw,46px);line-height:1.08;letter-spacing:-.015em;text-wrap:balance}
+.intro p{margin:0;color:var(--muted);font-size:17px}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:20px 0 8px}
+.search{flex:1 1 240px;min-width:0;height:42px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:14px}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+h2.sec{font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:32px 0 14px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:20px}
+.card{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.card h3{margin:0;font-family:var(--serif);font-weight:600;font-size:20px;line-height:1.2}
+.by{margin:4px 0 0;color:var(--muted);font-size:13px}
+.blurb{margin:8px 0 12px;font-size:14px;color:var(--fg);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pct{font-size:13px;color:var(--muted)}
+.cover{--h:180;position:relative;display:flex;flex-direction:column;justify-content:space-between;aspect-ratio:2/3;width:100%;padding:10px 9px;border-radius:4px 8px 8px 4px;color:#fff;text-decoration:none;
+  background:linear-gradient(160deg,hsl(var(--h) 42% 30%),hsl(calc(var(--h) + 28) 48% 16%));box-shadow:inset 4px 0 0 rgba(255,255,255,.14);overflow:hidden}
+.cover::after{content:"";position:absolute;left:14px;right:10px;bottom:46px;height:1px;background:rgba(255,255,255,.35)}
+.c-genre{font-size:9px;letter-spacing:.12em;text-transform:uppercase;opacity:.75;padding-left:6px}
+.c-title{font-family:var(--serif);font-weight:600;font-size:17px;line-height:1.1;padding-left:6px;text-wrap:balance}
+.c-author{font-size:9.5px;letter-spacing:.04em;opacity:.85;padding-left:6px}
+.continue{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:20px}
+.empty{padding:32px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);text-align:center}
+footer{padding:48px 0 40px;color:var(--muted);font-size:14px;max-width:640px}
+
+/* import panel */
+.sheet{margin:20px 0;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:grid;gap:14px;max-width:720px}
+.sheet h3{margin:0;font-size:18px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+label.f{display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:500}
+.in{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+textarea.in{min-height:160px;resize:vertical;font-family:var(--serif);font-size:16px}
+.note{font-size:13px;color:var(--muted);margin:0}
+.err{color:#B3261E;font-size:14px;margin:0}
+:root[data-theme="dark"] .err{color:#FF8A80}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .err{color:#FF8A80}}
+
+/* reader */
+.reader{max-width:var(--measure);margin:0 auto;padding:36px 0 64px}
+.eyebrow{margin:0 0 8px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--r-muted);font-weight:600}
+.reader h2{font-family:var(--rf);font-weight:500;font-size:calc(var(--fs) * 1.9);line-height:1.12;margin:0 0 28px;letter-spacing:-.01em;text-wrap:balance}
+.text p{margin:0 0 1.05em;font-family:var(--rf);font-size:var(--fs);line-height:1.7;hyphens:auto}
+.text p:first-child::first-letter{font-weight:600}
+.chnav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:40px;padding-top:24px;border-top:1px solid var(--r-line)}
+.pop{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,100%);padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--fg);box-shadow:0 12px 32px rgba(0,0,0,.18);display:grid;gap:16px;z-index:6}
+.pop .btn{background:var(--surface)!important;border-color:var(--line)!important}
+.pop .btn[aria-pressed="true"]{border-color:var(--accent)!important;background:var(--accent-soft)!important}
+.pop h4{margin:0 0 8px;font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.toc{max-height:60vh;overflow:auto;padding:0;margin:0;list-style:none;display:grid;gap:4px}
+.toc button{width:100%;text-align:left;padding:10px 12px;border-radius:8px;border:0;background:transparent;cursor:pointer;display:flex;gap:10px;color:var(--fg)}
+.toc button:hover{background:var(--accent-soft)}
+.toc button[aria-current="true"]{background:var(--accent-soft);font-weight:600}
+.toc span{color:var(--muted);min-width:1.6em}
+.rel{position:relative}
+@media (max-width:520px){
+  .card{grid-template-columns:92px minmax(0,1fr)}
+  .c-title{font-size:14px}
+  .btn.label-hide span{display:none}
+  .title-mini small{display:none}
+}
+@media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--accent)}}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <div class="bar-in" id="barLib">
+      <a class="brand" href="#library" aria-label="Lantern Library home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v2m4-2v2M7 8a5 5 0 0 1 10 0v9H7V8Z"/><path d="M6 17h12v3H6z"/><path d="M12 9v4"/></svg>
+        Lantern Library
+      </a>
+      <span class="spacer"></span>
+      <button class="btn sm" id="signInBtn" type="button">Sign in / Create account</button>
+      <div class="acct" id="acct" hidden><img id="acctImg" alt="" width="28" height="28"><span class="acct-name" id="acctName"></span><button class="btn sm" id="signOutBtn" type="button">Sign out</button></div>
+      <button class="btn primary sm" id="openAdd" type="button">Add a book</button>
+    </div>
+    <div class="bar-in" id="barRead" hidden>
+      <a class="btn sm" href="#library" aria-label="Back to library">&larr; <span>Library</span></a>
+      <div class="title-mini" id="miniTitle"></div>
+      <span class="spacer"></span>
+      <div class="rel">
+        <button class="btn sm" id="tocBtn" type="button" aria-expanded="false">Contents</button>
+        <div class="pop" id="tocPop" hidden><ul class="toc" id="toc"></ul></div>
+      </div>
+      <div class="rel">
+        <button class="btn sm" id="setBtn" type="button" aria-expanded="false" aria-label="Reading settings">Aa</button>
+        <div class="pop" id="setPop" hidden>
+          <div><h4>Text size</h4><div class="seg"><button class="btn sm" id="sizeDown" type="button" aria-label="Smaller text">A&minus;</button><button class="btn sm" id="sizeUp" type="button" aria-label="Larger text">A+</button></div></div>
+          <div><h4>Page color</h4><div class="seg" id="segTheme">
+            <button class="btn sm" data-v="auto" type="button">Auto</button><button class="btn sm" data-v="paper" type="button">Paper</button><button class="btn sm" data-v="sepia" type="button">Sepia</button><button class="btn sm" data-v="night" type="button">Night</button></div></div>
+          <div><h4>Typeface</h4><div class="seg" id="segFont"><button class="btn sm" data-v="serif" type="button">Serif</button><button class="btn sm" data-v="sans" type="button">Sans</button></div></div>
+          <div><h4>Line width</h4><div class="seg" id="segWidth"><button class="btn sm" data-v="s" type="button">Narrow</button><button class="btn sm" data-v="m" type="button">Medium</button><button class="btn sm" data-v="l" type="button">Wide</button></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="prog" id="progWrap" hidden><i id="progBar"></i></div>
+</header>
+
+<dialog id="authDlg" aria-labelledby="authTitle">
+  <form method="dialog" class="dlg-x"><button class="btn ghost sm" type="submit">Close</button></form>
+  <h3 id="authTitle">Create your account</h3>
+  <p class="note" id="authSub">Save your place and your books across devices.</p>
+  <div class="oauth">
+    <button class="btn oauth-btn" id="gBtn" type="button"><i aria-hidden="true">G</i>Continue with Google</button>
+    <button class="btn oauth-btn" id="fBtn" type="button"><i aria-hidden="true">f</i>Continue with Facebook</button>
+  </div>
+  <p class="or">or use your email</p>
+  <form id="authForm">
+    <label class="f" for="aEmail">Email<input class="in" id="aEmail" type="email" autocomplete="email" required></label>
+    <label class="f" for="aPass">Password<input class="in" id="aPass" type="password" autocomplete="new-password" minlength="8" required></label>
+    <p class="err" id="authErr" role="alert" hidden></p>
+    <button class="btn primary" id="authSubmit" type="submit">Create account</button>
+    <p class="note"><span id="authAsk">Already have an account?</span> <button class="linkbtn" id="authToggle" type="button">Sign in</button></p>
+    <p class="note"><button class="linkbtn" id="guestBtn" type="button">Continue as guest</button> (your place is saved on this device only)</p>
+  </form>
+</dialog>
+
+<main class="wrap">
+  <section id="libView">
+    <div class="intro">
+      <h1>Read a novel tonight.</h1>
+      <p>Open a book, read it in your browser, and come back later.</p>
+      <p id="where" style="font-size:14px"></p>
+      <p class="authmsg" id="authMsg" role="status" hidden></p>
+    </div>
+
+    <form class="sheet" id="addForm" hidden>
+      <h3>Add a book to your shelf</h3>
+      <div class="row">
+        <label class="f" for="bTitle">Title<input class="in" id="bTitle" required maxlength="120"></label>
+        <label class="f" for="bAuthor">Author<input class="in" id="bAuthor" maxlength="120"></label>
+      </div>
+      <label class="f" for="bFile">Upload a .txt file<input class="in" id="bFile" type="file" accept=".txt,text/plain"></label>
+      <label class="f" for="bText">Or paste the text<textarea class="in" id="bText" placeholder="Start each chapter with a line like &ldquo;Chapter 1&rdquo;. Without chapter lines, the text is split into sections."></textarea></label>
+      <p class="note">Only add books you have the right to read, such as your own writing or public-domain classics from <a href="https://www.gutenberg.org" target="_blank" rel="noopener">Project Gutenberg</a>. Added books stay in this browser.</p>
+      <p class="err" id="addErr" role="alert" hidden></p>
+      <div class="actions"><button class="btn primary" type="submit">Add to shelf</button><button class="btn ghost" id="cancelAdd" type="button">Cancel</button></div>
+    </form>
+
+    <div id="contWrap" hidden>
+      <h2 class="sec">Continue reading</h2>
+      <div class="continue" id="contGrid"></div>
+    </div>
+
+    <h2 class="sec">All books</h2>
+    <div class="tools">
+      <input class="search" id="q" type="search" placeholder="Search by title or author" aria-label="Search books">
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+
+    <footer>The four starter books were written for this site. Add your own from the button at the top.</footer>
+  </section>
+
+  <section id="readView" hidden>
+    <article class="reader" id="reader" tabindex="-1"></article>
+  </section>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+var BOOKS = [
+{id:"salt-clock",title:"The Salt Clock",author:"Mira Calloway",genre:"Mystery",hue:188,
+ blurb:"The harbour clock stops at 4:12 on the morning a net-mender fails to come ashore. Harbourmaster Joss Ardent has until the next tide.",
+ chapters:[
+ {t:"The Tide Table",b:`The harbour clock stopped at twelve minutes past four, and Joss Ardent took that personally.
+
+He had wound it every Sunday for nineteen years. It had never lost a minute to wind or weather, and it had never stopped on a morning when the whole town was already awake and wrong. The boats were in. The gulls were loud. The only thing missing from the quay was Pell Orrin, who mended nets on the third bench from the slipway and had not once missed a tide.
+
+“He’ll be at his sister’s,” said Nan at the chandlery.
+
+“He’s never at his sister’s.”
+
+Joss walked the quay twice. Pell’s bench held a half-finished net, the needle still threaded, the knot at the end pulled tight and neat. Beside it sat a flask of tea gone cold and a folded tide table, the paper soft from handling. Someone had circled one line in pencil. Joss read it and then read it again.
+
+Low water, 4:12. The same minute the clock had given up.
+
+He looked up at the tower. The face was clean, the hands were still, and the little brass door at its base, which he kept locked, stood open about the width of a finger.`},
+ {t:"What the Gulls Knew",b:`Inside the tower the air smelled of oil and old rope. The works of the clock were exactly as Joss had left them on Sunday, except for one thing: someone had set the pendulum swinging backwards.
+
+He stood and watched it for a while. A pendulum doesn’t swing backwards. It swings back and forth and that is the entire trick of it. But a person who wanted a clock to tell a lie had only to hold the weight a certain way and let the escapement slip, and the hands would creep along behind the true time like a dog on a short lead.
+
+So the clock hadn’t stopped at 4:12. It had been made to say 4:12 for as long as someone needed it to.
+
+Outside, the gulls had gathered on the roof of the net loft, all of them facing the same way, which they never did. Joss followed their line of sight to the end of the breakwater, where the old fish store stood with its shutters closed.
+
+Nan was behind him with a mug of tea he hadn’t asked for. “You’ve got that look,” she said.
+
+“What look?”
+
+“Like the tide’s coming in and you’re the only one who can see it.”
+
+He took the tea. “Who has a key to the fish store?”
+
+Nan thought. “Nobody,” she said slowly. “Which is odd, because I watched Pell carry a lamp in there last night.”`},
+ {t:"Low Water",b:`The padlock on the fish store had been cut and then hung back in place so that it looked whole. Joss turned it over in his hand and felt a small, cold satisfaction, the kind that comes just before bad news.
+
+Inside, the floor was wet. The tide came in under the boards at spring highs and the whole building smelled of weed and iron. In the middle of the room, on an upturned crate, burned a lamp. Beside it sat Pell Orrin, perfectly alive, with a ledger open on his knee.
+
+“You’re early,” Pell said.
+
+“You stopped my clock.”
+
+“I borrowed your clock.” Pell closed the ledger. “Somebody’s been signing for catches that never came in, Joss. Three years of them. The money goes through the co-operative and out the other side, and the only record of what really landed on this quay is the one nobody checks. The tide table. The marks in the margin.”
+
+“You could have told me.”
+
+“I’d have told the person who wrote the false figures. That’s the trouble. I didn’t know who it was until the clock was stopped, and the one person who came running to the tower before I’d said a word wasn’t you.”
+
+Joss turned. Behind him, in the doorway, with the light on his good coat, stood the man who kept the co-operative’s books.
+
+Outside, very faintly, the clock began to tick again.`}]},
+
+{id:"understory",title:"Understory",author:"Teodor Vance",genre:"Fantasy",hue:140,
+ blurb:"Wren Haldane maps a forest that keeps a second forest beneath it. Her master has never come back from the lower paths.",
+ chapters:[
+ {t:"The Door in the Beech",b:`Wren Haldane had been mapping the Harrow Wood for three years, and in three years the wood had never once agreed with her.
+
+It was not that the paths moved. Paths are only the places feet have decided to go. It was that the trees did, a little, in the way a sleeper turns in bed. A beech stood one day at the bend of the river and the next day a stride to the left, looking innocent. She had learned to draw her maps in pencil and to carry a rubber in her belt beside the compass.
+
+Master Oske had called this the wood’s manners. “It doesn’t like to be counted,” he said. “Neither would you.”
+
+That had been the last winter. In spring Oske walked into the Harrow with a lantern and a coil of thread and did not walk out, and the thread, when Wren followed it, ended at the foot of the oldest beech in the wood.
+
+The beech had a door in it.
+
+It was not a large door. It was set low in the bark, round-topped, about the height of a child, painted a green so close to moss that she could have passed it a hundred times. A thread was tied to the handle, and the thread went through the keyhole and down.
+
+She knocked. She felt foolish, and knocked again.
+
+From somewhere beneath her feet, very faintly, a voice said, “Come in, then. It’s open.”`},
+ {t:"Roots Have Rooms",b:`The stair behind the door was made of root. It had grown into steps the way a river grows into a valley, slowly and without anyone asking, and each tread was worn smooth in the middle by feet that were not human.
+
+Wren went down with her lantern held low and her pencil behind her ear. At the bottom the stair opened into a hall as large as a church, and every pillar in it was the trunk of a tree growing downward. Their crowns spread out below the roof of the world, branches pale as bone, hung with something that gave off a green and patient light.
+
+“Lamp-moss,” said the voice. “Don’t eat it.”
+
+The voice belonged to a heron. It stood on one leg among the pillars with its grey neck folded, looking at her the way Master Oske used to look at a map that had been drawn badly but honestly.
+
+“You’re the apprentice,” the heron said. “He talked about you. He said you were the only one who rubbed things out.”
+
+“Where is he?”
+
+“Counting.” The heron lowered its foot. “Down here the trees keep a second wood, the one the first wood remembers. Your master wanted to map it. It has not been mapped because it does not stay still, and it does not stay still because nobody has ever been polite enough to ask it where it would like to be.”
+
+Wren took out her pencil. “And where would it like to be?”
+
+The heron considered this for a long time. “No one has ever asked,” it said, and for the first time sounded troubled.`},
+ {t:"The Lamp-Moss Road",b:`They walked for what felt like a day and might have been an hour. The heron went ahead, picking its way between the downward-growing trunks, and Wren drew as she went, a little at a time: a pillar, a bend, a pool as dark as a coin.
+
+She did not draw the road. She drew the questions. Here the moss is brighter. Here the air is warm. Here something has been walking in circles, and recently.
+
+“That’s unusual,” said the heron. “Most people draw what is there.”
+
+“Master Oske said a map is only the place where you and the land agreed.”
+
+“Then he was a better mapmaker than he was a walker.”
+
+They found him in a clearing where the pillars stood back to make room. He sat on a root with his coil of thread in his lap, and the thread ran out of his hands in every direction, hundreds of strands, each pegged to a different tree. He had drawn nothing. He had spent a season tying the wood down.
+
+“It wouldn’t hold still,” Oske said without looking up. His voice was thin. “I tried everything.”
+
+Wren knelt and, very gently, began to untie the nearest strand.
+
+“What are you doing?”
+
+“Asking,” she said, and above them, in the green dark, the whole wood let out a breath.`}]},
+
+{id:"signal-fade",title:"Signal Fade",author:"Imani Okoro",genre:"Science Fiction",hue:262,
+ blurb:"On Kestrel Relay, the signal from Earth is losing a word at a time. Technician Dara Voss is the only one who has noticed which words.",
+ chapters:[
+ {t:"Packet Loss",b:`The first word to go missing was “home.”
+
+Dara Voss noticed it on her fourth shift of the rotation, in a routine status packet from the ground that should have read all systems nominal, crew welfare confirmed, home port on schedule. The packet arrived intact. The checksum passed. But the sentence ended “port on schedule,” and a word was gone from the middle of it the way a tooth goes from a mouth, leaving a space the tongue keeps finding.
+
+She logged it as corruption and went to dinner.
+
+Kestrel Relay was a ring of cold corridors around a single antenna, forty light-minutes from anywhere that mattered. Eleven people lived there. Their job was to receive the faint voice of the Earth network, clean it, amplify it, and send it on to the survey ships beyond the edge of the charts. The work was quiet, and the quiet was most of the point.
+
+On the fifth shift, “home” was missing again. On the sixth, “family” went with it. On the seventh, the packet ended mid-sentence and the ship’s cat, who had no opinions about telemetry, sat in the doorway of the comms room and stared at the speaker.
+
+“It’s only noise,” said Hartigan, the station chief, over his tea.
+
+Dara pulled up the log and sorted it by what was missing. She had expected randomness. She got a list, and the list was in order.`},
+ {t:"The Quiet Band",b:`There is a stretch of the spectrum just above the relay’s working frequency that nobody uses, because nothing natural lives there. Dara had always called it the quiet band. She had once spent a whole off-shift listening to it for the sheer novelty of silence.
+
+Now, with the missing words laid out in front of her like a ransom note, she tuned the big dish to it and turned the gain all the way up.
+
+At first there was only the hiss of the universe. Then, under the hiss, a rhythm. Not words. Something older and plainer than words, a pulse with a shape, slow, patient, and deliberately simple, the way you would speak to someone you were not sure could hear you.
+
+She recorded eleven minutes of it and fed it through the pattern matcher. The matcher thought about it for a long while, and the answer it gave was not a translation. It was a gap.
+
+Something out there was writing back, one word at a time, and it was writing in the spaces the Earth network left behind. It had taken “home,” then “family,” and then, last night, the word “return.”
+
+“It’s learning us,” Dara said aloud to the empty room. “It’s borrowing the words it needs.”
+
+Behind her the door opened. Hartigan stood there with his hand still on the frame, looking at the screen, and for the first time in her three years on the station he didn’t say it was only noise.`},
+ {t:"Handshake",b:`In the end it was Hartigan who suggested they answer.
+
+“We don’t know what it wants,” said Ilse from navigation, arms folded. “We don’t know what it is. It could be anything out there.”
+
+“It could be,” Hartigan said. “It’s also been polite. It hasn’t jammed us or damaged anything. It’s taken a few words and left everything else exactly where it was. If you were a guest in a house and didn’t speak the language, you’d ask for what you needed the same way.”
+
+Dara had already drafted the reply. She had thought about it for two shifts and had thrown out nearly everything. In the end it was short. It would take the form of a standard relay packet, formal, checksummed, perfectly dull, except for one line placed exactly where the missing words used to sit.
+
+She read it aloud to the room. “We heard you. Take the words you need. Please say what they are for.”
+
+They sent it on the quiet band at the end of the shift, and then there was nothing to do but wait. Dara went to the observation ring and watched the stars not move.
+
+Seven hours later the speaker clicked once. The pattern matcher had finished. It had found, in the new silence, a single word returned to its place in the Earth packet, and the word was “thanks.”`}]},
+
+{id:"orchard-letters",title:"Letters from the Orchard",author:"Lucía Ferreiro",genre:"Literary",hue:20,
+ blurb:"Inés inherits her aunt’s failing apple orchard and a drawer of letters that were written but never sent.",
+ chapters:[
+ {t:"Pruning Season",b:`Inés had never owned anything that could die of neglect, so she began by standing in the middle of her aunt’s orchard and apologising to it.
+
+There were two hundred and six trees. She had counted them from the kitchen window with the solicitor’s letter in one hand. Her aunt Marta had left her the house, the land, a ladder, a pair of long-handled loppers, and a note on the back of an envelope that said only: *Prune in February. Don’t be shy.*
+
+It was February. The trees stood in their rows like people waiting to be told something, bare and grey, with moss on the north side and the old scars of other winters healed over like handshakes.
+
+She had come intending to sell. She had a flat in the city and a job that rewarded her for being reachable at all hours, and she had told several people that the orchard was a lovely idea she had no time for. But the house still smelled of her aunt, wood smoke and soap and bruised apples, and on the first evening she had found, in the kitchen drawer where the string should be, a bundle of letters held together with a faded blue ribbon.
+
+Every one of them was addressed in Marta’s upright hand. Every one of them was sealed. None had a stamp.
+
+She put the kettle on, which gave her time. Then she untied the ribbon.`},
+ {t:"The Blue Envelope",b:`The letters were all to the same man.
+
+*Dear Anselm,* they began, forty-one times over, the first dated the autumn Inés was born and the last only that winter. They were not love letters, or not in the way she had expected. They were reports. The cold snap had come early. The Bramleys had done well. A woodpecker had taken up residence in the old pear and showed no signs of leaving. In one, her aunt described the exact green of the grass after rain for three full paragraphs, and Inés found that she was reading with her whole body, the way you listen to someone you’ve only just discovered you missed.
+
+Near the bottom of the bundle sat one envelope that was not like the others. It was blue, and it was open. Inside was a single page, and the page said:
+
+*Dear Anselm, I have decided to stop sending these. I think I was writing them to the orchard, really, and you were only a way to keep talking. The trees don’t need me to explain them. But someone ought to know how it went. If it is ever anyone, I hope she is stubborn and kind, and prunes in February.*
+
+Inés read it twice. Then she folded it, set it in her coat pocket, and went out into the cold with the loppers.
+
+She was shy about the first cut. She made the second without thinking.`},
+ {t:"First Fruit",b:`By April the orchard had stopped being a problem and become a place with a timetable.
+
+Inés learned it the way she had once learned a new job: by being bad at it publicly. A neighbour called Tomás leaned on the fence the second week and told her she was cutting at the wrong angle, and a week after that he came through the gate with a better pair of shears and no explanation. A woman from the village market told her which trees were Bramleys and which were something stranger that her aunt had grafted decades ago and never named.
+
+She wrote to Anselm in the evenings. She hadn’t planned to. She sat at the kitchen table where her aunt had sat, and the first one began *You don’t know me,* and went on for four pages, and she put it in the drawer with the others without a stamp.
+
+Blossom came in the second week of May, all at once, and the whole hillside turned the colour of the inside of a shell. Bees arrived from somewhere. The woodpecker was still in the pear.
+
+In September she picked the first apple from the tree her aunt had never named. It was small and streaked and slightly lopsided. She bit into it standing in the grass, and it was sweet and sharp and tasted, unmistakably, of that kitchen.
+
+She did not sell the house. In the autumn, she bought stamps.`}]}
+];
+
+/* ---------- storage helpers ---------- */
+function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+var account=null,sb=null,saveTimer=null,saving=false,authMode="signup";
+function lsSet(k,v){
+  if(account){queueSave();return true}
+  try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}
+}
+var prefs=Object.assign({size:19,rt:"auto",font:"serif",width:"m"},lsGet("ll-prefs",{}));
+var prog=lsGet("ll-prog",{});
+var userBooks=lsGet("ll-books",[]);
+var cur=null,curCh=0,memFallback=false;
+
+/* ---------- account: Supabase auth (Google, Facebook, email) ---------- */
+var DEFAULTS={size:19,rt:"auto",font:"serif",width:"m"};
+var cfg=window.LANTERN_CONFIG||{};
+var configured=!!(window.supabase&&cfg.supabaseUrl&&cfg.supabaseAnonKey&&cfg.supabaseUrl.indexOf("YOUR-")<0&&cfg.supabaseAnonKey.indexOf("YOUR-")<0);
+if(configured){sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:{flowType:"pkce",detectSessionInUrl:true,persistSession:true}})}
+function setMsg(m){var el=$("authMsg");el.textContent=m||"";el.hidden=!m}
+function authErr(m){var el=$("authErr");el.textContent=m||"";el.hidden=!m}
+function renderAccount(){
+  var a=account;
+  $("signInBtn").hidden=!!a;$("acct").hidden=!a;
+  if(a){$("acctName").textContent=a.name||"Signed in";$("acctImg").src=a.avatar||"";$("acctImg").hidden=!a.avatar}
+  $("where").textContent=a
+    ?("Signed in"+(a.name?" as "+a.name:"")+". Your place and added books sync to your account.")
+    :"You are reading as a guest. Your place is saved on this device only. Create an account to keep it across devices.";
+}
+function renderAuthMode(){
+  var su=authMode==="signup";
+  $("authTitle").textContent=su?"Create your account":"Sign in to Lantern Library";
+  $("authSubmit").textContent=su?"Create account":"Sign in";
+  $("authAsk").textContent=su?"Already have an account?":"New here?";
+  $("authToggle").textContent=su?"Sign in":"Create account";
+  $("aPass").autocomplete=su?"new-password":"current-password";
+}
+function openAuth(mode){authMode=mode||"signup";renderAuthMode();authErr("");$("authDlg").showModal()}
+function queueSave(){if(saveTimer)clearTimeout(saveTimer);saveTimer=setTimeout(function(){saveTimer=null;saveNow()},1500)}
+async function saveNow(){
+  if(!account||!sb)return;
+  if(saving){queueSave();return}
+  saving=true;
+  var r=await sb.from("library").upsert({user_id:account.id,prog:prog,prefs:prefs,books:userBooks,updated_at:new Date().toISOString()});
+  saving=false;
+  setMsg(r.error?"Your changes could not be saved to your account. Check your connection.":"");
+}
+async function loadAccount(user){
+  var meta=user.user_metadata||{};
+  var r=await sb.from("library").select("prog,prefs,books").eq("user_id",user.id).maybeSingle();
+  if(r.error){setMsg("Could not load your account data. Try again in a moment.");return}
+  account={id:user.id,name:meta.full_name||meta.name||user.email||"",avatar:meta.avatar_url||meta.picture||""};
+  if(r.data){
+    prog=r.data.prog||{};userBooks=r.data.books||[];
+    prefs=Object.assign({},DEFAULTS,r.data.prefs||{});
+  }else{
+    queueSave();
+  }
+  setMsg("");applyPrefs(true);renderAccount();
+  if($("authDlg").open)$("authDlg").close();
+  route();
+}
+function resetToGuest(){
+  account=null;
+  prefs=Object.assign({},DEFAULTS,lsGet("ll-prefs",{}));
+  prog=lsGet("ll-prog",{});userBooks=lsGet("ll-books",[]);
+  activeGenre="All";setMsg("");applyPrefs(true);renderAccount();
+  if(location.hash!=="#library")location.hash="library";else route();
+}
+async function signOut(){
+  if(saveTimer){clearTimeout(saveTimer);saveTimer=null;await saveNow()}
+  if(sb)await sb.auth.signOut();
+  resetToGuest();
+}
+async function oauth(provider){
+  if(!sb){authErr("Sign-in is not set up yet. Add your Supabase keys to config.js (see README.md).");return}
+  var r=await sb.auth.signInWithOAuth({provider:provider,options:{redirectTo:location.origin+location.pathname}});
+  if(r.error)authErr(r.error.message);
+}
+async function emailSubmit(ev){
+  ev.preventDefault();
+  if(!sb){authErr("Sign-in is not set up yet. Add your Supabase keys to config.js (see README.md).");return}
+  authErr("");
+  var email=$("aEmail").value.trim(),pass=$("aPass").value;
+  if(authMode==="signup"){
+    var r=await sb.auth.signUp({email:email,password:pass,options:{emailRedirectTo:location.origin+location.pathname}});
+    if(r.error){authErr(r.error.message);return}
+    if(!r.data.session){authErr("Check your email and click the confirmation link to finish creating your account.");$("authErr").style.color="var(--accent)"}
+  }else{
+    var r2=await sb.auth.signInWithPassword({email:email,password:pass});
+    if(r2.error)authErr(r2.error.message);
+  }
+}
+
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function all(){return BOOKS.concat(userBooks)}
+function find(id){return all().filter(function(b){return b.id===id})[0]}
+function words(b){return b.chapters.reduce(function(n,c){return n+(c.b.split(/\s+/).length)},0)}
+function mins(b){return Math.max(1,Math.round(words(b)/220))}
+function pctDone(b){var p=prog[b.id];if(!p)return 0;var n=b.chapters.length;return Math.min(100,Math.round(((p.ch+(p.pos||0))/n)*100))}
+function $(id){return document.getElementById(id)}
+
+/* ---------- library ---------- */
+var activeGenre="All";
+function coverHTML(b){return '<span class="cover" style="--h:'+b.hue+'"><span class="c-genre">'+esc(b.genre)+'</span><span class="c-title">'+esc(b.title)+'</span><span class="c-author">'+esc(b.author||"Unknown")+'</span></span>'}
+function cardHTML(b){
+  var p=prog[b.id],pc=pctDone(b);
+  var label=p?(pc>=99?"Read again":"Continue"):"Start reading";
+  var del=b.user?'<button class="btn ghost sm" data-del="'+esc(b.id)+'" type="button">Remove</button>':"";
+  return '<article class="card"><a href="#read-'+esc(b.id)+'" aria-label="Open '+esc(b.title)+'" style="text-decoration:none">'+coverHTML(b)+'</a>'+
+   '<div><h3>'+esc(b.title)+'</h3><p class="by">'+esc(b.author||"Unknown author")+' &middot; '+b.chapters.length+' chapters &middot; about '+mins(b)+' min</p>'+
+   '<p class="blurb">'+esc(b.blurb||"Added by you.")+'</p>'+
+   '<div class="actions"><a class="btn primary sm" href="#read-'+esc(b.id)+'">'+label+'</a>'+(p?'<span class="pct">'+pc+'% read</span>':"")+del+'</div></div></article>';
+}
+function renderLibrary(){
+  var books=all(),q=$("q").value.trim().toLowerCase();
+  var genres=["All"].concat(books.map(function(b){return b.genre}).filter(function(g,i,a){return a.indexOf(g)===i}));
+  if(genres.indexOf(activeGenre)<0)activeGenre="All";
+  $("chips").innerHTML=genres.map(function(g){return '<button class="chip" type="button" data-g="'+esc(g)+'" aria-pressed="'+(g===activeGenre)+'">'+esc(g)+'</button>'}).join("");
+  var list=books.filter(function(b){
+    return (activeGenre==="All"||b.genre===activeGenre)&&(!q||(b.title+" "+(b.author||"")).toLowerCase().indexOf(q)>-1);
+  });
+  $("grid").innerHTML=list.length?list.map(cardHTML).join(""):'<div class="empty">No books match that search.</div>';
+  var started=books.filter(function(b){return prog[b.id]&&pctDone(b)<99}).sort(function(a,b){return (prog[b.id].t||0)-(prog[a.id].t||0)});
+  $("contWrap").hidden=!started.length;
+  $("contGrid").innerHTML=started.map(cardHTML).join("");
+}
+
+/* ---------- reader ---------- */
+function applyPrefs(skipSave){
+  var r=document.documentElement.style;
+  r.setProperty("--fs",prefs.size+"px");
+  r.setProperty("--measure",{s:"52ch",m:"62ch",l:"76ch"}[prefs.width]);
+  r.setProperty("--rf",prefs.font==="sans"?"var(--ui)":"var(--serif)");
+  if(prefs.rt==="auto")document.body.removeAttribute("data-rt");else document.body.setAttribute("data-rt",prefs.rt);
+  [["segTheme","rt"],["segFont","font"],["segWidth","width"]].forEach(function(p){
+    Array.prototype.forEach.call($(p[0]).children,function(b){b.setAttribute("aria-pressed",b.dataset.v===prefs[p[1]])});
+  });
+  if(!skipSave)lsSet("ll-prefs",prefs);
+}
+function saveProg(pos){
+  if(!cur)return;
+  prog[cur.id]={ch:curCh,pos:pos,t:Date.now()};
+  lsSet("ll-prog",prog);
+}
+function scrollFrac(){var h=document.documentElement.scrollHeight-window.innerHeight;return h>0?Math.min(1,Math.max(0,window.scrollY/h)):0}
+function updateBar(){
+  if(!cur)return;
+  var f=scrollFrac();
+  $("progBar").style.width=(((curCh+f)/cur.chapters.length)*100).toFixed(1)+"%";
+}
+function renderChapter(i,pos){
+  curCh=i;
+  var c=cur.chapters[i],n=cur.chapters.length;
+  var paras=c.b.split(/\n\s*\n/).map(function(p){return "<p>"+esc(p.trim()).replace(/\*([^*]+)\*/g,"<em>$1</em>")+"</p>"}).join("");
+  var prev=i>0?'<button class="btn" id="prevCh" type="button">&larr; Previous chapter</button>':'<span></span>';
+  var next=i<n-1?'<button class="btn primary" id="nextCh" type="button">Next chapter &rarr;</button>':'<a class="btn primary" href="#library">Finished. Back to library</a>';
+  $("reader").innerHTML='<p class="eyebrow">Chapter '+(i+1)+' of '+n+'</p><h2>'+esc(c.t)+'</h2><div class="text">'+paras+'</div><div class="chnav">'+prev+next+'</div>';
+  $("miniTitle").innerHTML=esc(cur.title)+'<small>'+esc(c.t)+'</small>';
+  $("toc").innerHTML=cur.chapters.map(function(ch,k){return '<li><button type="button" data-ch="'+k+'" '+(k===i?'aria-current="true"':'')+'><span>'+(k+1)+'</span>'+esc(ch.t)+'</button></li>'}).join("");
+  var pv=$("prevCh"),nx=$("nextCh");
+  if(pv)pv.onclick=function(){go(i-1)};
+  if(nx)nx.onclick=function(){go(i+1)};
+  requestAnimationFrame(function(){
+    var h=document.documentElement.scrollHeight-window.innerHeight;
+    window.scrollTo(0,pos?pos*Math.max(0,h):0);
+    updateBar();
+  });
+  saveProg(pos||0);
+}
+function go(i){if(!cur||i<0||i>=cur.chapters.length)return;closePops();renderChapter(i,0)}
+function closePops(){["tocPop","setPop"].forEach(function(id){$(id).hidden=true});$("tocBtn").setAttribute("aria-expanded","false");$("setBtn").setAttribute("aria-expanded","false")}
+function togglePop(pop,btn,other,otherBtn){
+  var open=$(pop).hidden;
+  closePops();
+  $(pop).hidden=!open;
+  $(btn).setAttribute("aria-expanded",String(open));
+}
+
+/* ---------- routing ---------- */
+function showLibrary(){
+  cur=null;
+  document.body.classList.remove("reading");
+  $("libView").hidden=false;$("readView").hidden=true;
+  $("barLib").hidden=false;$("barRead").hidden=true;$("progWrap").hidden=true;
+  closePops();renderLibrary();
+  document.title="Lantern Library";
+}
+function openBook(id){
+  var b=find(id);
+  if(!b){location.hash="library";return}
+  cur=b;
+  document.body.classList.add("reading");
+  $("libView").hidden=true;$("readView").hidden=false;
+  $("barLib").hidden=true;$("barRead").hidden=false;$("progWrap").hidden=false;
+  var p=prog[id]||{ch:0,pos:0};
+  renderChapter(Math.min(p.ch||0,b.chapters.length-1),p.pos||0);
+  document.title=b.title+" | Lantern Library";
+}
+function route(){
+  var h=location.hash.replace(/^#/,"");
+  if(h.indexOf("read-")===0)openBook(h.slice(5));else{showLibrary();window.scrollTo(0,0)}
+}
+
+/* ---------- add a book ---------- */
+function parseChapters(text){
+  text=text.replace(/\r\n?/g,"\n").trim();
+  var lines=text.split("\n"),chs=[],curC=null,head=/^\s*(chapter|part|book)\s+([0-9]+|[ivxlcdm]+|\w+)\b[^\n]{0,70}$/i;
+  lines.forEach(function(l){
+    if(head.test(l)&&l.trim().length<80){curC={t:l.trim(),b:""};chs.push(curC)}
+    else{if(!curC){curC={t:"Beginning",b:""};chs.push(curC)}curC.b+=l+"\n"}
+  });
+  chs=chs.filter(function(c){return c.b.trim().length>0});
+  if(chs.length<2){
+    var paras=text.split(/\n\s*\n/),out=[],buf="",k=1;
+    paras.forEach(function(p){buf+=p+"\n\n";if(buf.length>3000){out.push({t:"Section "+k++,b:buf.trim()});buf=""}});
+    if(buf.trim())out.push({t:"Section "+k,b:buf.trim()});
+    return out;
+  }
+  return chs.map(function(c){return{t:c.t,b:c.b.trim()}});
+}
+function showErr(m){var e=$("addErr");e.textContent=m;e.hidden=!m}
+
+/* ---------- events ---------- */
+document.addEventListener("click",function(e){
+  var t=e.target.closest("[data-g]");
+  if(t){activeGenre=t.dataset.g;renderLibrary();return}
+  var d=e.target.closest("[data-del]");
+  if(d){var id=d.dataset.del;userBooks=userBooks.filter(function(b){return b.id!==id});delete prog[id];lsSet("ll-books",userBooks);lsSet("ll-prog",prog);renderLibrary();return}
+  var c=e.target.closest("[data-ch]");
+  if(c){go(parseInt(c.dataset.ch,10));return}
+  if(!e.target.closest(".rel"))closePops();
+});
+$("q").addEventListener("input",renderLibrary);
+$("tocBtn").addEventListener("click",function(){togglePop("tocPop","tocBtn")});
+$("setBtn").addEventListener("click",function(){togglePop("setPop","setBtn")});
+$("sizeDown").addEventListener("click",function(){prefs.size=Math.max(14,prefs.size-1);applyPrefs();updateBar()});
+$("sizeUp").addEventListener("click",function(){prefs.size=Math.min(30,prefs.size+1);applyPrefs();updateBar()});
+[["segTheme","rt"],["segFont","font"],["segWidth","width"]].forEach(function(p){
+  $(p[0]).addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;prefs[p[1]]=b.dataset.v;applyPrefs()});
+});
+$("openAdd").addEventListener("click",function(){
+  if(location.hash!=="#library"&&location.hash!=="")location.hash="library";
+  $("addForm").hidden=false;$("bTitle").focus();
+});
+$("cancelAdd").addEventListener("click",function(){$("addForm").hidden=true;$("addForm").reset();showErr("")});
+$("bFile").addEventListener("change",function(){
+  var f=this.files[0];if(!f)return;
+  if(f.size>6*1024*1024){showErr("That file is over 6 MB. Try a smaller text file.");this.value="";return}
+  var r=new FileReader();
+  r.onload=function(){$("bText").value=String(r.result);if(!$("bTitle").value)$("bTitle").value=f.name.replace(/\.txt$/i,"");showErr("")};
+  r.onerror=function(){showErr("The file could not be read.")};
+  r.readAsText(f);
+});
+$("addForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var title=$("bTitle").value.trim(),text=$("bText").value;
+  if(text.trim().length<200){showErr("Add at least a few paragraphs of text, by pasting it or uploading a .txt file.");return}
+  var chs=parseChapters(text);
+  var book={id:"u"+Date.now().toString(36),title:title,author:$("bAuthor").value.trim(),genre:"My books",hue:Math.floor(Math.random()*360),blurb:"",chapters:chs,user:true};
+  userBooks.push(book);
+  if(lsSet("ll-books",userBooks)===false)showErr("This book is too large to save in the browser, so it won't be here next time. Try a shorter one.")
+  $("addForm").hidden=true;$("addForm").reset();
+  if(!$("addErr").textContent)showErr("");
+  activeGenre="All";renderLibrary();
+});
+var ticking=false;
+window.addEventListener("scroll",function(){
+  if(!cur||ticking)return;ticking=true;
+  requestAnimationFrame(function(){ticking=false;updateBar();saveProg(scrollFrac())});
+},{passive:true});
+document.addEventListener("keydown",function(e){
+  if(!cur||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+  if(e.key==="ArrowRight")go(curCh+1);
+  if(e.key==="ArrowLeft")go(curCh-1);
+  if(e.key==="Escape")closePops();
+});
+window.addEventListener("hashchange",route);
+
+$("signInBtn").addEventListener("click",function(){openAuth("signup")});
+$("signOutBtn").addEventListener("click",function(){signOut()});
+$("gBtn").addEventListener("click",function(){oauth("google")});
+$("fBtn").addEventListener("click",function(){oauth("facebook")});
+$("authForm").addEventListener("submit",emailSubmit);
+$("guestBtn").addEventListener("click",function(){$("authDlg").close()});
+$("authDlg").addEventListener("close",function(){try{sessionStorage.setItem("ll-gate","1")}catch(e){}});
+function firstOpenGate(){
+  var seen=false;try{seen=sessionStorage.getItem("ll-gate")==="1"}catch(e){}
+  if(!account&&!seen)openAuth("login");
+}
+$("authToggle").addEventListener("click",function(){authMode=authMode==="signup"?"login":"signup";renderAuthMode();authErr("")});
+applyPrefs(true);
+renderAccount();
+if(sb){
+  sb.auth.onAuthStateChange(function(ev,session){
+    setTimeout(function(){
+      if(session&&session.user&&!account)loadAccount(session.user);
+      else if(!session&&account&&ev==="SIGNED_OUT")resetToGuest();
+    },0);
+  });
+  sb.auth.getSession().then(function(r){
+    if(!(r.data&&r.data.session)){route();firstOpenGate()}
+  });
+}else{route();firstOpenGate()}
+})();
+</script>
+
+</body>
+</html>
